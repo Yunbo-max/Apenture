@@ -8,7 +8,7 @@ from aperture_rebuttal_cases import store
 VERSION='aperture-conditional-gated-v1'
 BASE_COMMIT='43cb0ebb2d1dc4d29bb1ab5fb8eba75d4d47dd88'
 MAP={f'CG{i:02}':f'E{i:02}' for i in range(1,8)}
-MAP.update(CG00='E09',CG08='E02',CG09='E08')
+MAP.update(CG00='E09',CG08='E02',CG09='E08',BG01='E04')
 CASES={k:deepcopy(legacy.CASES[v]) for k,v in MAP.items()}
 CASES['CG00']['title']='Native support-only conditional-gate audit'
 CASES['CG01']['title']='Five-model gated primary, static Full and LoRA controls'
@@ -18,6 +18,8 @@ CASES['CG05']['title']='Alpha 1/2/3 x LR .01/.05, static and gated'
 CASES['CG06']['title']='Complete gated state and total adaptation costs'
 CASES['CG08'].update(title='Independent 1/2/4/8/16-support-pass budget diagnostics',evaluate='all')
 CASES['CG09']['title']='Read-only paired error analysis of CG01 BRIGHT panel'
+CASES['BG01']=deepcopy(CASES['CG04'])
+CASES['BG01']['title']='Basis-level token gating: scalar versus diagonal and full vector gates'
 REVIEW_MAP={
  'qmC7.framing':{'cases':['CG01','CG06'],'writing':'Report gated revision separately; measured performance/storage trade-off, no universal superiority.'},
  'qmC7.mixed_results':{'cases':['CG01','CG05','CG09'],'writing':'All domains/seeds including regressions; gains versus Frozen are not gains versus LoRA.'},
@@ -65,6 +67,13 @@ def variants(case,kind):
         add('fixed-half',gate_mode='half');add('learned-scalar',gate_mode='scalar')
         add('random-gated',basis_mode='random');add('pca-gated',basis_mode='activation_pca')
         add('K-gated',sites=['K']);add('V-gated',sites=['V'])
+    elif case=='BG01':
+        # New isolated case: do not modify frozen CG01--CG09 populations.
+        # All variants share the same rank, extraction, loss and fit budget.
+        add('static-full',engine='aperture')
+        add('conditional-gated')
+        add('basis-diagonal',gate_mode='basis_diag')
+        add('basis-full',gate_mode='basis_full')
     elif case=='CG05':
         for family,engine in [('static-full','aperture'),('conditional-gated','conditional_gated')]:
             for alpha in (1.,2.,3.):
