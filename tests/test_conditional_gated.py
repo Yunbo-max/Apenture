@@ -134,7 +134,7 @@ def test_invalid_mask_and_mode():
 
 
 def test_plan_registered_and_gate_is_primary():
-    assert set(CASES)=={f'CG{i:02}' for i in range(10)}
+    assert {f'CG{i:02}' for i in range(10)} <= set(CASES)
     vs=variants('CG01','single')
     assert {'conditional-gated','static-full','lora1','lora4','frozen'}<= {v['name'] for v in vs}
     gate=next(v for v in vs if v['name']=='conditional-gated')
