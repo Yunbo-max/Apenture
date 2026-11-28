@@ -21,7 +21,7 @@ class ConditionalGatedController(nn.Module):
     """
     def __init__(self, modules, bases, alpha=3., gate_mode='conditional', eps=1e-6):
         super().__init__()
-        if gate_mode not in ('conditional','scalar','half','one'):
+        if gate_mode not in ('conditional','scalar','half','one','basis_diag','basis_full'):
             raise ValueError('unknown gate_mode')
         if not math.isfinite(alpha) or alpha<0 or not math.isfinite(eps) or eps<=0:
             raise ValueError('invalid alpha or normalization epsilon')
@@ -45,10 +45,12 @@ class ConditionalGatedController(nn.Module):
             key=f'{l}:{k}';b=self.bases[(l,k)];r=b.shape[1]
             device=next(m.parameters(),b).device
             self.raw[key]=nn.Parameter(torch.zeros(r,r,device=device,dtype=torch.float32))
-            if gate_mode=='conditional':
-                self.gate_weight[key]=nn.Parameter(torch.zeros(r,device=device,dtype=torch.float32))
-            if gate_mode in ('conditional','scalar'):
-                self.gate_bias[key]=nn.Parameter(torch.zeros((),device=device,dtype=torch.float32))
+            if gate_mode in ('conditional','basis_diag','basis_full'):
+                shape=(r,r) if gate_mode=='basis_full' else (r,)
+                self.gate_weight[key]=nn.Parameter(torch.zeros(shape,device=device,dtype=torch.float32))
+            if gate_mode in ('conditional','scalar','basis_diag','basis_full'):
+                bias_shape=(r,) if gate_mode.startswith('basis_') else ()
+                self.gate_bias[key]=nn.Parameter(torch.zeros(bias_shape,device=device,dtype=torch.float32))
         try:
             for l,k,m in targets:self._handles.append(m.register_forward_hook(self._hook(l,k)))
         except Exception:
@@ -61,10 +63,15 @@ class ConditionalGatedController(nn.Module):
         if self.gate_mode in ('half','one'):
             return torch.full((*low.shape[:-1],1),.5 if self.gate_mode=='half' else 1.,device=low.device,dtype=torch.float32)
         logits=self.gate_bias[key]
-        if self.gate_mode=='conditional':
+        if self.gate_mode in ('conditional','basis_diag','basis_full'):
             h=low.float()
             h=h/torch.sqrt(h.square().mean(dim=-1,keepdim=True)+self.eps)
-            logits=(h*self.gate_weight[key]).sum(dim=-1,keepdim=True)+logits
+            if self.gate_mode=='conditional':
+                logits=(h*self.gate_weight[key]).sum(dim=-1,keepdim=True)+logits
+            elif self.gate_mode=='basis_diag':
+                logits=h*self.gate_weight[key]+logits
+            else:
+                logits=h@self.gate_weight[key]+logits
         else:logits=logits.expand(*low.shape[:-1],1)
         return torch.sigmoid(logits)
 
@@ -78,7 +85,12 @@ class ConditionalGatedController(nn.Module):
             b=self.bases[(layer,kind)].to(z);low=z@b
             a=self.operators()[key].to(z)
             gate=self.gates(key,low)
-            delta=((low@a)@b.T)*gate.to(z)
+            # Basis-level gates act BEFORE projecting back to K/V width.
+            # Scalar gates retain the exact original multiplication order.
+            if self.gate_mode in ('basis_diag','basis_full'):
+                delta=(((low@a)*gate.to(z))@b.T)
+            else:
+                delta=((low@a)@b.T)*gate.to(z)
             if self.trace_enabled:
                 self.trace[key]=gate.detach()[mask].float().cpu().clone()
             return torch.where(mask.unsqueeze(-1),z+delta,z)
