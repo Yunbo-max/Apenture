@@ -6,6 +6,7 @@ import torch
 from torch import nn
 
 FORMAT = 'aperture-conditional-gated-v1'
+BG_FORMAT = 'aperture-basis-gated-v1'
 
 
 class ConditionalGatedController(nn.Module):
@@ -39,6 +40,7 @@ class ConditionalGatedController(nn.Module):
             checked[(l,k)]=b
         self.targets=targets;self.bases=checked
         self.alpha=float(alpha);self.gate_mode=gate_mode;self.eps=float(eps)
+        self.payload_format=BG_FORMAT if gate_mode in ('basis_diag','basis_full') else FORMAT
         self.raw=nn.ParameterDict();self.gate_weight=nn.ParameterDict();self.gate_bias=nn.ParameterDict()
         self._mask=None;self._handles=[];self.trace_enabled=False;self.trace={}
         for l,k,m in targets:
@@ -120,13 +122,13 @@ class ConditionalGatedController(nn.Module):
 
     def payload(self):
         cpu=lambda ps:{k:v.detach().cpu().clone() for k,v in ps.items()}
-        return {'format':FORMAT,'gate_mode':self.gate_mode,'alpha':self.alpha,'eps':self.eps,
+        return {'format':self.payload_format,'gate_mode':self.gate_mode,'alpha':self.alpha,'eps':self.eps,
                 'conditioning':'per-token RMS-normalized visual z@U; no labels or batch pooling',
                 'bases':{f'{l}:{k}':b.detach().cpu().clone() for (l,k),b in self.bases.items()},
                 'raw':cpu(self.raw),'gate_weight':cpu(self.gate_weight),'gate_bias':cpu(self.gate_bias)}
 
     def restore(self,payload:Mapping):
-        for k,v in [('format',FORMAT),('gate_mode',self.gate_mode),('alpha',self.alpha),('eps',self.eps)]:
+        for k,v in [('format',self.payload_format),('gate_mode',self.gate_mode),('alpha',self.alpha),('eps',self.eps)]:
             if payload.get(k)!=v:raise ValueError(f'Incompatible gated payload: {k}')
         expected={f'{l}:{k}':b for (l,k),b in self.bases.items()}
         groups=[('bases',expected),('raw',self.raw),('gate_weight',self.gate_weight),('gate_bias',self.gate_bias)]
