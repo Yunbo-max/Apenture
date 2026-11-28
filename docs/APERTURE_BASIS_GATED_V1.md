@@ -46,12 +46,21 @@ L2=.001 and four full-support Adam updates. Arms are:
 5. Basis-Full Gated
 
 The method_version is `aperture-basis-gated-v1`.
+The serialized controller payload also uses the distinct format
+`aperture-basis-gated-v1` for basis modes; the original scalar-gate format
+`aperture-conditional-gated-v1` remains unchanged. Loader and restore both
+reject cross-format or mismatched gate-mode states.
 Source and run roots are frozen separately. This does not add hidden
 new arms to CG04 and does not reuse previous fitted checkpoints.
 All selected query populations are evaluated, with no query-based selection.
 Run only predeclared support/calibration checks before query evaluation.
 
 ## CPU tests and native execution
+
+A branch-only GitHub Actions CPU regression workflow is provided at
+`.github/workflows/basis-gated-ci.yml`. Its presence is not proof of a passing
+run; check the actual workflow conclusion before reporting tests as passed.
+
 
 ```bash
 python -m pytest -q tests/test_basis_gated.py tests/test_conditional_gated.py \
