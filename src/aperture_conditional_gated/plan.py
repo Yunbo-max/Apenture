@@ -6,6 +6,7 @@ from aperture_rebuttal_cases import plan as legacy
 from aperture_rebuttal_cases import store
 
 VERSION='aperture-conditional-gated-v1'
+BG_VERSION='aperture-basis-gated-v1'
 BASE_COMMIT='43cb0ebb2d1dc4d29bb1ab5fb8eba75d4d47dd88'
 MAP={f'CG{i:02}':f'E{i:02}' for i in range(1,8)}
 MAP.update(CG00='E09',CG08='E02',CG09='E08',BG01='E04')
@@ -109,7 +110,7 @@ def build_units(case,base,root,repo,prepared=None,batch=1):
     for u in units:
         u.update(case=case,output=str(Path(root).resolve()/case/'units'/u['key']),
                  variants=variants(case,u['kind']),evaluate_policy=spec['evaluate'],batch_size=batch,execution_batch_size=batch,
-                 method_version=VERSION,measure_latency=case=='CG06',
+                 method_version=BG_VERSION if case=='BG01' else VERSION,measure_latency=case=='CG06',
                  diagnostic_budget_policy='independent fits from original base; not a resumed trajectory' if case=='CG08' else None)
     return units
 
@@ -118,7 +119,8 @@ def freeze(case,cfg,repo):
     repo=Path(repo).resolve();cfg=deepcopy(cfg)
     for field in ('base_config','run_root','prepared_root','medical_data_root','textvqa_train_json','textvqa_val_json','textvqa_images'):
         if field in cfg:cfg[field]=str((repo/cfg[field]).resolve())
-    if cfg.get('method_version')!=VERSION:raise ValueError('Explicit CG-v1 method_version required')
+    version=BG_VERSION if case=='BG01' else VERSION
+    if cfg.get('method_version')!=version:raise ValueError('Explicit method_version required for the selected case')
     batch=cfg.get('execution_batch',1)
     if type(batch) is not int or batch<1:raise ValueError('Invalid execution_batch')
     if 'APERTURE_BATCH' in os.environ and os.environ['APERTURE_BATCH']!=str(batch):
@@ -129,9 +131,10 @@ def freeze(case,cfg,repo):
             raise ValueError('Output overlaps protected source/data')
     old=(repo/base['run_root']).resolve()
     if root==old or root.is_relative_to(old) or old.is_relative_to(root):raise ValueError('Output overlaps legacy run root')
-    if 'conditional_gated' not in root.name and 'conditional-gated' not in root.name:
-        raise ValueError('Use a new root name containing conditional_gated; never reuse an E run root')
-    p={'version':VERSION,'case':case,'settings':cfg,'base_config':base,
+    root_tokens=('basis_gated','basis-gated') if case=='BG01' else ('conditional_gated','conditional-gated')
+    if not any(token in root.name for token in root_tokens):
+        raise ValueError('Use a new case-specific experiment root; never reuse an earlier run root')
+    p={'version':version,'case':case,'settings':cfg,'base_config':base,
        'source_files':source_files(repo),'units':build_units(case,base,root,repo,cfg['prepared_root'],batch),
        'review_map':REVIEW_MAP,'method_changed':True,'base_commit':BASE_COMMIT,
        'prior_best_reproduced':False,'query_status':'previously inspected data; exploratory follow-up unless independently locked',
