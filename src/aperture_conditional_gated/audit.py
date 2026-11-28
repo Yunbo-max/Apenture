@@ -42,13 +42,16 @@ def audit(unit,plan):
                     c.zero_grad(set_to_none=True);c.clear_mask()
                     with torch.no_grad():
                         for p in c.raw.values():p.copy_(torch.eye(rank,device=p.device)*.03)
-                        for p in c.gate_weight.values():p.copy_(torch.linspace(-.2,.2,rank,device=p.device))
+                        for p in c.gate_weight.values():
+                            direction=torch.linspace(-.2,.2,rank,device=p.device)
+                            if p.ndim==1:p.copy_(direction)
+                            else:p.copy_(torch.diag(direction))
                     c.trace_enabled=True;changed,_,_=backend.candidate(row,row['label'],c)
                     (-changed.mean()).backward()
                     grad={k:float(p.grad.detach().norm()) if p.grad is not None else None for k,p in c.named_parameters()}
                     if any(v is None or not __import__('math').isfinite(v) for v in grad.values()):
                         raise RuntimeError('Missing/nonfinite native controller gradient')
-                    if mode=='conditional' and not any(v>0 for k,v in grad.items() if k.startswith('gate_weight')):
+                    if mode in ('conditional','basis_diag','basis_full') and not any(v>0 for k,v in grad.items() if k.startswith('gate_weight')):
                         raise RuntimeError('Gate has no native data gradient after residual activation')
                     c.zero_grad(set_to_none=True);c.clear_mask()
                     # Hold all native tensor shapes and non-answer fields fixed.
