@@ -4,7 +4,7 @@ import time
 import torch
 from aperture_rebuttal_cases.adapters import loaded as legacy_loaded, native_job
 from aperture_rebuttal_cases.adapters import train_control as legacy_train
-from .controller import ConditionalGatedController, FORMAT
+from .controller import ConditionalGatedController, FORMAT, BG_FORMAT
 
 
 @contextmanager
@@ -23,7 +23,8 @@ def loaded(unit,variant,restore=None):
             sites=[s for s in decoder_sites(model,job['layers']) if s[1] in job['sites']]
             if restore is not None:
                 payload=torch.load(restore/'controller.pt',weights_only=True,map_location='cpu')
-                if payload.get('format')!=FORMAT:raise ValueError('Not a CG-v1 checkpoint; no implicit legacy conversion')
+                expected_format=BG_FORMAT if variant.get('gate_mode') in ('basis_diag','basis_full') else FORMAT
+                if payload.get('format')!=expected_format:raise ValueError('Incompatible gated payload format; no implicit legacy conversion')
                 bases={(int(k.split(':')[0]),k.split(':')[1]):b for k,b in payload['bases'].items()}
                 spectra={};seconds=0.
             else:
