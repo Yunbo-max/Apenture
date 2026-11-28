@@ -115,7 +115,14 @@ def same_shape_gate_probe(backend, row, controller):
         if any(not (x != answer).all() for x in probes) or not (first != second).all():
             raise ValueError('Causality probe became a no-op')
         expected = {f'{layer}:{kind}' for layer, kind, _ in controller.targets}
-        expected_shape = (int(mask.sum()), 1)
+        expected_shapes = {
+            f'{layer}:{kind}': (
+                int(mask.sum()),
+                controller.bases[(layer,kind)].shape[1]
+                if controller.gate_mode in ('basis_diag','basis_full') else 1
+            )
+            for layer,kind,_ in controller.targets
+        }
         if not expected:
             raise ValueError('No registered visual gate sites to probe')
         controller.trace_enabled = True
@@ -135,7 +142,7 @@ def same_shape_gate_probe(backend, row, controller):
                     raise RuntimeError('Missing/extra gate trace site in same-shape probe')
                 result = {}
                 for key, value in controller.trace.items():
-                    if value.shape != expected_shape or not torch.isfinite(value).all():
+                    if tuple(value.shape) != expected_shapes[key] or not torch.isfinite(value).all():
                         raise RuntimeError('Invalid/nonfinite gate trace in same-shape probe')
                     result[key] = value.detach().float().cpu().clone()
                 return result
