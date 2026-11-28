@@ -9,7 +9,7 @@ FORMAT = 'aperture-conditional-gated-v1'
 
 
 class ConditionalGatedController(nn.Module):
-    """A scalar gate per visual token and K/V site, conditioned on z @ U.
+    """A scalar or per-basis gate per visual token and K/V site, conditioned on z @ U.
 
     The backbone is deliberately held in an ordinary list, not registered as a
     child module. U is frozen. R, w and b are optimized. The gate starts at .5;
@@ -115,7 +115,7 @@ class ConditionalGatedController(nn.Module):
         return {key:{'raw_frobenius':float(torch.linalg.vector_norm(self.raw[key].detach())),
                      'operator_frobenius':float(torch.linalg.vector_norm(a.detach())),
                      'gate_weight_norm':float(torch.linalg.vector_norm(self.gate_weight[key].detach())) if key in self.gate_weight else 0.,
-                     'gate_bias':float(self.gate_bias[key].detach()) if key in self.gate_bias else None,
+                     'gate_bias':(float(self.gate_bias[key].detach()) if self.gate_bias[key].numel()==1 else self.gate_bias[key].detach().float().cpu().tolist()) if key in self.gate_bias else None,
                      'gate_mode':self.gate_mode} for key,a in self.operators().items()}
 
     def payload(self):
