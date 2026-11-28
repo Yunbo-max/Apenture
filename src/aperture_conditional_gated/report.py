@@ -2,7 +2,7 @@
 from pathlib import Path
 from aperture_rebuttal_cases import report as legacy
 from aperture_rebuttal_cases import store
-from .plan import VERSION
+from .plan import VERSION,BG_VERSION
 
 metrics=legacy.metrics
 select=legacy.select
@@ -36,7 +36,8 @@ def _query_population(unit, names):
 
 
 def summarize(plan):
-    if plan.get('version')!=VERSION or not plan.get('method_changed'):
+    version=BG_VERSION if plan.get('case')=='BG01' else VERSION
+    if plan.get('version')!=version or not plan.get('method_changed'):
         raise ValueError('Not a conditional-gated experiment plan')
     out=Path(plan['settings']['run_root'])/plan['case']/'report'
     products=('results.json','results.csv','summary.json','fit_calibration_diagnostics.json')
@@ -61,9 +62,9 @@ def summarize(plan):
                     'optimizer_updates':record['optimizer_updates'],'support_visits':record['support_visits'],
                     'basis_visits':record['basis_visits'],'history':record['history'],
                     'gate':store.read(fit/'gate_diagnostics.json')})
-        store.atomic(out/'fit_calibration_diagnostics.json',{'method_version':VERSION,'rows':diagnostics,
+        store.atomic(out/'fit_calibration_diagnostics.json',{'method_version':version,'rows':diagnostics,
             'note':'final-state metrics; CG08 uses independent fits at declared budgets, not resumed trajectories'})
-        return {**result,'method_version':VERSION}
+        return {**result,'method_version':version}
     except Exception as exc:
         # Do not leave a previous success or a partly generated report looking current.
         for name in products:(out/name).unlink(missing_ok=True)
@@ -77,7 +78,7 @@ def summarize(plan):
             path=out/name
             if path.exists():
                 data=store.read(path)
-                data.update(method_changed=True,method_version=VERSION,prior_best_reproduced=False,
+                data.update(method_changed=True,method_version=version,prior_best_reproduced=False,
                             query_status=plan['query_status'])
                 store.atomic(path,data)
 
