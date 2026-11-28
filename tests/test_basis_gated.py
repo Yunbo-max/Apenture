@@ -151,6 +151,27 @@ def test_gate_gradient_starts_after_controller_activation(mode):
         c.close()
 
 
+@pytest.mark.parametrize('mode',[ 'basis_diag','basis_full'])
+def test_payload_format_and_json_diagnostics(mode):
+    import json
+    _,_,c=fixture(mode)
+    try:
+        assert c.payload()['format']=='aperture-basis-gated-v1'
+        assert c.payload()['gate_mode']==mode
+        d=c.diagnostics()
+        assert isinstance(d['0:K']['gate_bias'],list)
+        assert len(d['0:K']['gate_bias'])==4
+        json.dumps(d,allow_nan=False)
+    finally:
+        c.close()
+    _,_,legacy=fixture('conditional')
+    try:
+        assert legacy.payload()['format']=='aperture-conditional-gated-v1'
+        assert isinstance(legacy.diagnostics()['0:K']['gate_bias'],float)
+    finally:
+        legacy.close()
+
+
 def test_isolated_BG01_registered_without_relabeling_CG_cases():
     assert BG_VERSION=='aperture-basis-gated-v1'
     assert 'BG01' in CASES
